@@ -46,7 +46,7 @@ Substitua `SEU_IP` pelo IPv4 do computador que executa o backend. No Windows, us
 
 Mantenha o celular e o computador na mesma rede. No celular, `localhost` e `127.0.0.1` apontam para o próprio aparelho.
 
-O `.env` do mobile é separado do `.env` do backend. Se houver um `.env.local`, confira se ele não está sobrescrevendo a URL. Configure o endereço mesmo que exista um IP padrão em `services/api.ts`, pois ele pode ser de outra rede.
+O `.env` do mobile é separado do `.env` do backend. Se houver um `.env.local`, confira se ele não está sobrescrevendo a URL. Sem URL, somente o desenvolvimento usa `http://localhost:8000/api`; configure o IP da rede para usar um celular físico.
 
 Se o backend estiver rodando sem Docker, inicie-o com `python manage.py runserver 0.0.0.0:8000`. O Compose já faz isso.
 
@@ -72,16 +72,40 @@ Nesse modo, a API e o MinIO continuam precisando estar acessíveis pela rede loc
 
 ## Testar com o backend na EC2
 
-Para o deploy atual, use `EXPO_PUBLIC_API_URL=http://56.125.170.200/api`
-no `.env` e reinicie o Expo. O perfil `preview` do `eas.json` usa esse
-mesmo endereço. O plugin `plugins/withHttpApi.js` permite HTTP no APK
-Android quando a URL configurada começa com `http://`.
+Configure `EXPO_PUBLIC_API_URL` com a URL HTTPS real da API, terminando em
+`/api`, no ambiente usado pelo EAS (`preview` ou `production`). O domínio
+precisa ter certificado válido e confiável pelo dispositivo. O `.env` local
+foi preservado; nenhum domínio de produção é substituído automaticamente.
+
+`preview` e `production` rejeitam HTTP e URL ausente durante a configuração
+do Expo. No runtime, `__DEV__ === false` aplica novamente essa validação,
+inclusive em builds locais e atualizações do JavaScript. O plugin
+`plugins/withHttpApi.js` fixa `usesCleartextTraffic=false` no manifesto principal
+do Android. O manifesto `debug` do template Expo SDK 54 permite HTTP no
+desenvolvimento; o Expo Go usa seu próprio manifesto.
 
 Gere um novo APK com `npx eas-cli build --platform android --profile preview`.
 Um APK já instalado mantém a URL usada no build. Ele abre sem Expo ou Metro
 no computador, mas as funções de login, busca e fotos precisam do backend
-acessível na EC2. HTTP é temporário para testes; a configuração de domínio
-e HTTPS está no guia `docker/DEPLOY.md` do backend.
+acessível na EC2. APKs antigos que permitiam HTTP precisam ser substituídos.
+A configuração e a validação real de TLS estão no guia
+[`docker/HTTPS.md`](../tem-quem-faz/docker/HTTPS.md) do backend.
+
+### Testes de HTTPS
+
+Com as dependências instaladas, execute `npm run test:https` (no PowerShell
+com scripts bloqueados, `npm.cmd run test:https`). Os testes usam `node:test`
+e o TypeScript já instalado, sem dependências novas. Executam os serviços reais
+com fetch e storage simulados: URL por ambiente, bloqueio no build e runtime,
+manifesto Android, Bearer, uploads e renovação de sessão por HTTPS.
+`npx tsc --noEmit` verifica os tipos.
+
+Esses testes não verificam o certificado da EC2 nem o APK final. Antes da
+distribuição, inspecione o manifesto mesclado do build **release** (por exemplo,
+`apkanalyzer manifest print app.apk`): `usesCleartextTraffic` deve ser `false`,
+sem `networkSecurityConfig` permitindo HTTP. Teste no dispositivo chamadas HTTPS
+e recusa de HTTP, inclusive redirecionamentos para HTTP. No iOS, confira o ATS
+do artefato de distribuição.
 
 ## Mapas no APK Android
 

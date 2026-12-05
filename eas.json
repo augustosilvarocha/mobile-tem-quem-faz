@@ -10,9 +10,6 @@
     },
     "preview": {
       "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "http://56.125.170.200/api"
-      },
       "android": {
         "buildType": "apk"
       }

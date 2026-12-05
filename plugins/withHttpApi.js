@@ -1,16 +1,25 @@
-const { AndroidConfig, withAndroidManifest } = require("expo/config-plugins");
+const { AndroidConfig, withAndroidManifest, withInfoPlist } = require("expo/config-plugins");
+const { isDevelopmentBuild } = require("../config/api-url");
 
-// A release APK must explicitly allow HTTP while the API uses a bare IP.
+// The SDK 54 debug manifest permits local HTTP. Release uses this main manifest.
 module.exports = function withHttpApi(config) {
-  const apiUrl = process.env.EXPO_PUBLIC_API_URL || "";
-
-  return withAndroidManifest(config, (config) => {
+  config = withAndroidManifest(config, (config) => {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(
       config.modResults
     );
-    application.$["android:usesCleartextTraffic"] = String(
-      apiUrl.startsWith("http://")
-    );
+    application.$["android:usesCleartextTraffic"] = "false";
+    return config;
+  });
+  const allowLocalNetworking = isDevelopmentBuild(process.env);
+  return withInfoPlist(config, (config) => {
+    config.modResults.NSAppTransportSecurity = {
+      ...config.modResults.NSAppTransportSecurity,
+      NSAllowsArbitraryLoads: false,
+      NSAllowsArbitraryLoadsInMedia: false,
+      NSAllowsArbitraryLoadsInWebContent: false,
+      NSAllowsLocalNetworking: allowLocalNetworking,
+      ...(!allowLocalNetworking ? { NSExceptionDomains: {} } : {}),
+    };
     return config;
   });
 };
