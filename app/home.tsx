@@ -72,15 +72,15 @@ export default function Home() {
     categories: Category[];
   } | null>(null);
   const selectingSuggestion = useRef(false);
-  const { durationMillis, handleVoiceSearch, isRecording, isTranscribing } = useVoiceSearch({
-    onError: (message) => Alert.alert("Busca por voz", message),
-    onTranscript: (text) => {
+  const { durationMillis, handleVoiceSearch, isRecording, isTranscribing, isPreparing, feedbackText } = useVoiceSearch({
+    onTranscript: (text, voiceSearchId) => {
       setSearch(text);
       setSuggestionsVisible(false);
       router.push({
         pathname: "/providers",
         params: {
           search: text,
+          voiceSearchId,
         },
       });
     },
@@ -114,15 +114,15 @@ export default function Home() {
 
   const recordingDuration = formatRecordingDuration(durationMillis);
   const voiceButtonLabel = isTranscribing
-    ? "Entendendo o que você falou..."
+    ? "Cancelar busca"
+    : isPreparing ? "Preparando o microfone..."
     : isRecording
       ? `Finalizar gravação ${recordingDuration}`
       : "Falar o serviço que preciso";
-  const voiceHelperText = isRecording
-    ? "Fale agora e toque novamente para finalizar."
-    : 'Toque no microfone e diga, por exemplo: "Preciso de um eletricista".';
+  const voiceHelperText = feedbackText;
   const voiceNavigationLabel = isTranscribing
-    ? "Processando"
+    ? "Cancelar"
+    : isPreparing ? "Preparando"
     : isRecording
       ? "Finalizar"
       : "Falar serviço";
@@ -365,23 +365,23 @@ export default function Home() {
 
         <Pressable
           accessibilityHint={
-            isRecording
+            isTranscribing ? "Cancela a busca por voz em andamento" : isRecording
               ? "Finaliza a gravação e procura prestadores"
               : 'Diga algo como "Preciso de um eletricista"'
           }
           accessibilityLabel={voiceButtonLabel}
           accessibilityRole="button"
-          accessibilityState={{ disabled: isTranscribing }}
-          disabled={isTranscribing}
+          accessibilityState={{ disabled: isPreparing }}
+          disabled={isPreparing}
           onPress={handleHomeVoiceSearch}
           style={[
             styles.voiceButton,
             isRecording && styles.voiceButtonRecording,
-            isTranscribing && styles.voiceButtonDisabled,
+            isPreparing && styles.voiceButtonDisabled,
           ]}
         >
           <Ionicons
-            name={isRecording ? "stop" : "mic"}
+            name={isTranscribing ? "close" : isRecording ? "stop" : "mic"}
             size={22}
             color={colors.white}
           />
@@ -444,8 +444,9 @@ export default function Home() {
         onPressVoice={handleHomeVoiceSearch}
         onPressProfile={handleOpenOwnProfile}
         voiceActive={isRecording}
-        voiceDisabled={isTranscribing}
-        voiceIconName={isRecording ? "stop" : "mic"}
+        voiceDisabled={isPreparing}
+        voiceProcessing={isTranscribing}
+        voiceIconName={isTranscribing ? "close" : isRecording ? "stop" : "mic"}
         voiceLabel={voiceNavigationLabel}
       />
 

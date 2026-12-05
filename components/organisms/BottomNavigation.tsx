@@ -13,6 +13,8 @@ type BottomNavigationProps = {
   voiceDisabled?: boolean;
   voiceIconName?: keyof typeof Ionicons.glyphMap;
   voiceLabel?: string;
+  voiceProcessing?: boolean;
+  voiceStatus?: string;
 };
 
 export function BottomNavigation({
@@ -24,8 +26,12 @@ export function BottomNavigation({
   voiceDisabled = false,
   voiceIconName = "mic",
   voiceLabel = "Falar serviço",
+  voiceProcessing = false,
+  voiceStatus,
 }: BottomNavigationProps) {
   return (
+    <View>
+      {voiceStatus ? <View style={styles.voiceStatus}><AppText style={styles.statusText}>{voiceStatus}</AppText></View> : null}
     <View style={styles.container}>
       <Pressable
         accessibilityLabel="Início"
@@ -46,13 +52,17 @@ export function BottomNavigation({
 
       <Pressable
         accessibilityHint={
-          voiceActive
+          voiceProcessing
+            ? "Cancela a busca por voz em andamento"
+            : voiceActive
             ? "Finaliza a gravação e procura prestadores"
             : "Inicia uma gravação para você dizer o serviço que precisa"
         }
         accessibilityLabel={
-          voiceDisabled
-            ? "Processando busca por voz"
+          voiceProcessing
+            ? "Cancelar busca por voz"
+            : voiceDisabled
+            ? "Preparando o microfone"
             : voiceActive
               ? "Finalizar gravação"
               : "Falar o serviço que preciso"
@@ -94,10 +104,13 @@ export function BottomNavigation({
         </AppText>
       </Pressable>
     </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  voiceStatus: { backgroundColor: colors.white, paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.lg },
+  statusText: { fontSize: 12, lineHeight: 17, textAlign: "center", color: colors.text.secondary },
   container: {
     minHeight: 72,
     backgroundColor: colors.white,

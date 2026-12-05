@@ -36,6 +36,7 @@ type UseProvidersOptions = {
   city?: string | null;
   enabled?: boolean;
   searchText?: string | null;
+  refreshKey?: string;
   uf?: string | null;
 };
 
@@ -164,6 +165,7 @@ export function useProviders(options: UseProvidersOptions = {}) {
   const categoryFilter = options.category?.trim();
   const cityFilter = options.city?.trim();
   const searchText = options.searchText?.trim();
+  const refreshKey = options.refreshKey;
   const ufFilter = options.uf?.trim();
   const enabled = options.enabled ?? true;
   const favoritesOnly = options.favoritesOnly ?? false;
@@ -273,6 +275,7 @@ export function useProviders(options: UseProvidersOptions = {}) {
     preferredCity,
     providerFilterOptions,
     searchText,
+    refreshKey,
   ]));
 
   const providersWithDistance = useMemo(

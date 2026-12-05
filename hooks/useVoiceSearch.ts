@@ -1,111 +1,83 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import {
-  RecordingPresets,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioRecorder,
-  useAudioRecorderState,
+  RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState,
 } from "expo-audio";
-
 import { transcribeVoiceSearch } from "@/services/voice-search.service";
+import { VoiceSearchSession } from "@/services/voiceSearchSession";
+import { showVoiceSearchError } from "@/utils/voiceSearchFeedback";
 
 type UseVoiceSearchOptions = {
-  onError?: (message: string) => void;
-  onTranscript: (text: string) => void;
+  onError?: typeof showVoiceSearchError;
+  onTranscript: (text: string, measurementId?: string) => void;
 };
 
-export function useVoiceSearch({ onError, onTranscript }: UseVoiceSearchOptions) {
+export function useVoiceSearch(options: UseVoiceSearchOptions) {
+  const latest = useRef(options);
+  latest.current = options;
+  const sessionRef = useRef<VoiceSearchSession | null>(null);
   const recorder = useAudioRecorder({
-    ...RecordingPresets.HIGH_QUALITY,
-    numberOfChannels: 1,
-    sampleRate: 44100,
-    bitRate: 128000,
+    ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, sampleRate: 44100, bitRate: 128000,
+  }, (status) => {
+    if (status.isFinished || status.hasError) sessionRef.current?.recordingFinished(status.hasError);
   });
   const recorderState = useAudioRecorderState(recorder, 250);
-  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [phase, setPhase] = useState<VoiceSearchSession["phase"]>("idle");
+  const [processingSeconds, setProcessingSeconds] = useState(0);
 
-  const handleError = useCallback(
-    (error: unknown) => {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Não foi possível concluir a busca por voz.";
+  useEffect(() => {
+    const session = new VoiceSearchSession({
+      platform: Platform.OS,
+      prepare: async () => {
+        const permission = await requestRecordingPermissionsAsync();
+        if (!permission.granted) throw new Error("Permita o acesso ao microfone para usar a busca por voz. Você também pode digitar o serviço.");
+        await setAudioModeAsync({ allowsRecording: true, interruptionMode: "doNotMix", playsInSilentMode: true,
+          shouldPlayInBackground: false, shouldRouteThroughEarpiece: false });
+        await recorder.prepareToRecordAsync();
+      },
+      record: (seconds) => recorder.record({ forDuration: seconds }),
+      stop: async () => {
+        if (!recorder.getStatus().isRecording) return;
+        try { await recorder.stop(); }
+        catch (error) { if (recorder.getStatus().isRecording) throw error; }
+      },
+      uri: () => recorder.uri || recorder.getStatus().url,
+      duration: () => recorder.getStatus().durationMillis,
+      restore: () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }),
+      transcribe: transcribeVoiceSearch,
+      onState: setPhase,
+      onTranscript: (text, id) => latest.current.onTranscript(text, id),
+      onError: (message, retry, recordAgain) => (latest.current.onError || showVoiceSearchError)(message, retry, recordAgain),
+    });
+    sessionRef.current = session;
+    return () => { session.dispose(); sessionRef.current = null; };
+  }, [recorder]);
 
-      onError?.(message);
-    },
-    [onError]
-  );
+  useFocusEffect(useCallback(() => {
+    sessionRef.current?.activate();
+    setPhase("idle");
+    return () => { sessionRef.current?.dispose(); };
+  }, []));
 
-  const startRecording = useCallback(async () => {
-    try {
-      const permission = await requestRecordingPermissionsAsync();
+  useEffect(() => {
+    setProcessingSeconds(0);
+    if (phase !== "processing") return;
+    const started = Date.now();
+    const timer = setInterval(() => setProcessingSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [phase]);
 
-      if (!permission.granted) {
-        onError?.("Permita o acesso ao microfone para usar a busca por voz.");
-        return;
-      }
-
-      await setAudioModeAsync({
-        allowsRecording: true,
-        interruptionMode: "doNotMix",
-        playsInSilentMode: true,
-        shouldPlayInBackground: false,
-        shouldRouteThroughEarpiece: false,
-      });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-    } catch (error) {
-      handleError(error);
-    }
-  }, [handleError, onError, recorder]);
-
-  const stopRecording = useCallback(async () => {
-    try {
-      await recorder.stop();
-
-      const audioUri = recorder.uri || recorder.getStatus().url;
-
-      if (!audioUri) {
-        throw new Error("Não foi possível localizar o áudio gravado.");
-      }
-
-      setIsTranscribing(true);
-
-      const transcript = await transcribeVoiceSearch(audioUri);
-
-      onTranscript(transcript);
-    } catch (error) {
-      handleError(error);
-    } finally {
-      setIsTranscribing(false);
-      try {
-        await setAudioModeAsync({
-          allowsRecording: false,
-          playsInSilentMode: true,
-        });
-      } catch (error) {
-        console.log("Erro ao restaurar modo de audio:", error);
-      }
-    }
-  }, [handleError, onTranscript, recorder]);
-
-  const handleVoiceSearch = useCallback(async () => {
-    if (isTranscribing) {
-      return;
-    }
-
-    if (recorderState.isRecording) {
-      await stopRecording();
-      return;
-    }
-
-    await startRecording();
-  }, [isTranscribing, recorderState.isRecording, startRecording, stopRecording]);
+  const isTranscribing = phase === "processing";
+  const isRecording = phase === "recording";
+  const feedbackText = isTranscribing
+    ? `${processingSeconds >= 10 ? "Ainda processando" : "Processando áudio"} · ${processingSeconds}s. Toque em cancelar para interromper.`
+    : isRecording ? "Gravando. A gravação termina automaticamente em até 2 minutos."
+    : phase === "preparing" ? "Preparando o microfone..." : "Áudio de até 2 minutos e 10 MiB. Você também pode digitar o serviço.";
 
   return {
     durationMillis: recorderState.durationMillis,
-    handleVoiceSearch,
-    isRecording: recorderState.isRecording,
-    isTranscribing,
+    handleVoiceSearch: () => sessionRef.current?.toggle(),
+    isRecording, isTranscribing, isPreparing: phase === "preparing", feedbackText,
   };
 }

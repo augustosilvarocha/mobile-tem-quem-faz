@@ -2,7 +2,6 @@ import { formatPhone } from "@/utils/phone";
 import { LoadingSkeleton } from "@/components/molecules/LoadingSkeleton";
 import { useCallback, useState } from "react";
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -59,18 +58,19 @@ export default function OwnProviderProfile() {
   const [isCustomer, setIsCustomer] = useState(false);
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const { handleVoiceSearch, isRecording, isTranscribing } = useVoiceSearch({
-    onError: (message) => Alert.alert("Busca por voz", message),
-    onTranscript: (text) =>
+  const { handleVoiceSearch, isRecording, isTranscribing, isPreparing, feedbackText } = useVoiceSearch({
+    onTranscript: (text, voiceSearchId) =>
       router.push({
         pathname: "/providers",
         params: {
           search: text,
+          voiceSearchId,
         },
       }),
   });
   const voiceNavigationLabel = isTranscribing
-    ? "Processando"
+    ? "Cancelar"
+    : isPreparing ? "Preparando"
     : isRecording
       ? "Finalizar"
       : "Falar serviço";
@@ -342,8 +342,10 @@ export default function OwnProviderProfile() {
         onPressVoice={handleVoiceSearch}
         onPressProfile={() => undefined}
         voiceActive={isRecording}
-        voiceDisabled={isTranscribing}
-        voiceIconName={isRecording ? "stop" : "mic"}
+        voiceDisabled={isPreparing}
+        voiceProcessing={isTranscribing}
+        voiceStatus={feedbackText}
+        voiceIconName={isTranscribing ? "close" : isRecording ? "stop" : "mic"}
         voiceLabel={voiceNavigationLabel}
       />
 

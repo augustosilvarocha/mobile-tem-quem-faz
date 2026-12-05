@@ -1,6 +1,7 @@
 import { LoadingSkeleton } from "@/components/molecules/LoadingSkeleton";
 import { ScrollView } from "@/components/atoms/KeyboardAware";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import {
   Modal,
   Pressable,
@@ -20,6 +21,7 @@ import { useCities } from "@/hooks/useCities";
 import { ProviderCardData, useProviders } from "@/hooks/useProviders";
 import { useStates } from "@/hooks/useStates";
 import { colors, radius, spacing } from "@/theme";
+import { finishVoiceMeasurement } from "@/services/voiceSearchMetrics";
 
 function normalizeText(value: string) {
   return value
@@ -66,9 +68,10 @@ function matchesSelectedFilters(
 }
 
 export default function ProvidersScreen() {
-  const { search: searchParam, favorites } = useLocalSearchParams<{
+  const { search: searchParam, favorites, voiceSearchId } = useLocalSearchParams<{
     search?: string;
     favorites?: string;
+    voiceSearchId?: string;
   }>();
   const favoritesOnly = favorites === "true";
   const routeSearch = searchParam?.trim() ?? "";
@@ -92,6 +95,7 @@ export default function ProvidersScreen() {
       : isSearchMode
       ? {
           searchText: routeSearch,
+          refreshKey: voiceSearchId,
         }
       : {
           category: selectedCategory?.label,
@@ -99,6 +103,22 @@ export default function ProvidersScreen() {
           uf: selectedState ? String(selectedState.id) : undefined,
         }
   );
+
+  const isFocused = useIsFocused();
+  const pendingAbandonment = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useFocusEffect(useCallback(() => {
+    if (!voiceSearchId) return;
+    clearTimeout(pendingAbandonment.current.get(voiceSearchId));
+    pendingAbandonment.current.delete(voiceSearchId);
+    const pending = pendingAbandonment.current;
+    return () => {
+      // A following focus setup cancels this during React Strict Mode replay.
+      pending.set(voiceSearchId, setTimeout(() => {
+        pending.delete(voiceSearchId);
+        finishVoiceMeasurement(voiceSearchId, "abandoned");
+      }, 0));
+    };
+  }, [voiceSearchId]));
 
   if (routeSearch !== previousRouteSearch) {
     setPreviousRouteSearch(routeSearch);
@@ -159,6 +179,19 @@ export default function ProvidersScreen() {
     selectedCity,
     selectedState,
   ]);
+
+  useEffect(() => {
+    if (!voiceSearchId || !isFocused || loading) return;
+    // Approximate UI readiness after React committed and two display frames.
+    // This does not measure physical pixels or completion of remote image loading.
+    let secondFrame: number | undefined;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => finishVoiceMeasurement(
+        voiceSearchId, error ? "error" : filteredProviders.length ? "results" : "empty"
+      ));
+    });
+    return () => { cancelAnimationFrame(firstFrame); if (secondFrame !== undefined) cancelAnimationFrame(secondFrame); };
+  }, [voiceSearchId, isFocused, loading, error, filteredProviders.length]);
 
   const activeFiltersCount = [
     selectedCategory,

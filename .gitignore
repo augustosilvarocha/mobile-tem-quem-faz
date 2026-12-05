@@ -41,3 +41,6 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Local voice timing logs/results; never publish participant data.
+/experiments/

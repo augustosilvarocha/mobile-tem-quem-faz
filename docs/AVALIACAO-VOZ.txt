@@ -1,0 +1,112 @@
+BUSCA POR VOZ: LIMITES, ERROS E MEDICAO NO CELULAR
+
+Comportamento implementado
+
+- A API continua aceitando no maximo 120 segundos e 10 MiB por audio.
+- O gravador usa parada nativa em 119 segundos, com um timer de seguranca em JS.
+  A margem de um segundo evita atingir o limite do servidor por arredondamento
+  do encoder/agendamento. O limite e informado ao usuario como ate dois minutos.
+- Uma conclusao automatica e uma manual concorrentes nao enviam o audio duas vezes.
+- A permissao de microfone, a preparacao e a finalizacao possuem estado controlado.
+- O tamanho e a existencia do arquivo sao verificados antes do upload. A API
+  continua sendo a validacao definitiva do formato, conteudo, duracao e tamanho.
+- Falhas de gravacao, audio vazio, rede, error/detail do backend e falha de
+  transcricao produzem mensagens com orientacao. O usuario pode gravar novamente,
+  tentar de novo em falhas transitorias ou usar a busca digitada.
+- Durante o processamento sao exibidos segundos decorridos e a acao Cancelar.
+  Apos dez segundos, a mensagem informa que ainda esta processando.
+- Timeout e cancelamento abortam a requisicao no cliente. Respostas tardias nao
+  atualizam o cache nem navegam para resultados. Ao sair da tela, o gravador e a
+  tentativa sao encerrados. Cancelar no celular nao garante interromper um Whisper
+  que ja esteja executando no servidor; nao existem reenvios automaticos.
+- Timeout operacional inicial: 180000 ms. Nao e um tempo medido ou uma promessa
+  de resposta. Ajuste com medicoes reais e em conjunto com os limites do servidor.
+
+Configuracao opcional, sem alterar segredos
+
+No ambiente usado pelo Expo/EAS, podem ser definidos:
+
+    EXPO_PUBLIC_VOICE_SEARCH_TIMEOUT_MS=180000
+    EXPO_PUBLIC_VOICE_METRICS=true
+
+O timeout aceita entre 1000 e 600000 ms. Valor ausente/invalido usa 180000 ms.
+As medicoes ficam DESATIVADAS por padrao. Para desativar apos a avaliacao,
+remova a variavel de metricas ou use false e gere/recarregue o bundle conforme
+o ambiente. Nenhuma variavel sensivel ou dominio foi alterado pela implementacao.
+EXPO_PUBLIC_API_URL continua respeitando a obrigatoriedade de HTTPS em release.
+
+Quando habilitada, a instrumentacao registra na memoria (ultimas 100 tentativas)
+e no console uma linha JSON ao finalizar cada tentativa:
+
+    [voice-search-metrics] {...}
+
+Campos: ID sequencial da tentativa, instante UTC, plataforma, duracao da gravacao,
+origem (manual/automatic/retry), timeout configurado, tempos e estado final.
+Nao coleta fala, transcricao, texto da consulta, URI, dominio da API, nome,
+telefone, token, conteudo dos prestadores ou identificador do aparelho.
+Os dados nao sao enviados a um servico de telemetria. As linhas no console
+podem ser encaminhadas pelas ferramentas de log escolhidas pelo operador.
+
+O que cada tempo mede (milissegundos)
+
+- request_ms: do inicio da requisicao de audio ate a leitura completa da resposta.
+  Inclui upload, rede, processamento do servidor e download da resposta.
+- until_response_ms: desde finalizar a gravacao/limite automatico (ou iniciar retry)
+  ate receber/ler a resposta; inclui a finalizacao local do gravador.
+- until_results_ms: desde esse mesmo inicio ate a tela de resultados estar focada,
+  sem carregamento, apos o commit do React e duas chamadas requestAnimationFrame.
+  Inclui rede e navegacao; e uma APROXIMACAO da prontidao da lista na interface,
+  nao uma medicao fisica de pixels, da percepcao humana ou do carregamento de fotos.
+- elapsed_ms: tempo ate terminar a tentativa, inclusive falha/cancelamento/timeout.
+
+Estados: results, empty, error, timeout, cancelled, abandoned. Tempos das falhas
+nao se misturam automaticamente a media/mediana dos resultados concluidos.
+Uma tentativa iniciada mas sem evento final nao deve ser interpretada como sucesso.
+Associe a ordem das tentativas ao roteiro de coleta sem registrar identidade.
+
+Coletar e exportar
+
+Em desenvolvimento, habilite a variavel de metricas e capture os logs do Metro,
+com o aplicativo em um celular real. Na pasta mobile-tem-quem-faz, PowerShell:
+
+    New-Item -ItemType Directory -Force .\experiments\voice-timing | Out-Null
+    npm.cmd start -- --clear 2>&1 | Tee-Object .\experiments\voice-timing\metro.log
+
+Use a busca por voz no dispositivo, registrando as condicoes, conexao e tipo de
+build separadamente. Ao terminar, encerre Metro com Ctrl+C. Se o terminal usar
+UTF-16LE, o script tambem reconhece esse formato com BOM. Se nenhum marcador for
+capturado, nao ha medicoes exportaveis: confira a variavel e a origem dos logs.
+Logs de debug nao representam automaticamente um APK release. Para release,
+capture o console com a ferramenta nativa do dispositivo e informe esse contexto.
+
+    node scripts/summarize-voice-metrics.cjs .\experiments\voice-timing\metro.log .\experiments\voice-timing\rodada01
+
+Sao gerados tempos_celular.csv e resumo.json com contagens, media e mediana.
+O exportador permite somente campos previstos, deduplica eventos identicos e
+informa linhas invalidas. Nao sobrescreve uma pasta existente. Nao inventa dados
+se o log nao contiver eventos. A pasta experiments/ fica fora do Git.
+
+Validacao manual necessaria em Android/iOS
+
+1. Negar permissao: mensagem compreensivel, possibilidade de digitar o servico.
+2. Gravar e finalizar: resultado ou erro, microfone liberado apos finalizar.
+3. Atingir o limite: parar automaticamente e enviar uma unica tentativa.
+4. Falar algo ininteligivel: mensagem de falha/retentativa, sem abrir resultado vazio
+   como se a transcricao tivesse funcionado.
+5. Perder conexao ou configurar timeout curto para o teste local: retornar ao estado
+   utilizavel e permitir tentar novamente, sem resposta tardia substituindo a nova.
+6. Cancelar, sair da tela e voltar: nao navegar sozinho nem deixar microfone ativo.
+7. Com metricas habilitadas, receber resultado normal e lista vazia: eventos e
+   tempos diferentes; sem fala ou dados pessoais no evento.
+
+Os testes Node simulam apenas as fronteiras nativas/rede para verificar o codigo.
+Eles nao provam o comportamento do microfone, agendamento nativo ou latencia real:
+
+    npm.cmd run test:voice
+    npm.cmd run test:https
+    npx.cmd tsc --noEmit
+    npm.cmd run lint
+
+Para o TCC, diferencie limite de gravacao, timeout configurado e tempo realmente
+medido. Relacione mensagens/feedback a visibilidade do estado e recuperacao de
+erros; isso nao constitui, por si so, uma avaliacao com usuarios das heuristicas.

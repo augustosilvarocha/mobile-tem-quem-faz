@@ -9,7 +9,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test:https": "node --test tests/https.test.cjs"
+    "test:https": "node --test tests/https.test.cjs",
+    "test:voice": "node --test tests/voice-search.test.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",

@@ -107,6 +107,21 @@ sem `networkSecurityConfig` permitindo HTTP. Teste no dispositivo chamadas HTTPS
 e recusa de HTTP, inclusive redirecionamentos para HTTP. No iOS, confira o ATS
 do artefato de distribuição.
 
+## Busca por voz: limites e avaliação no celular
+
+A gravação encerra automaticamente antes do limite de dois minutos da API, e o
+arquivo é verificado antes do upload. O app apresenta erros detalhados, permite
+cancelar a espera e oferece nova gravação ou tentativa em falhas transitórias.
+O timeout inicial de 180 segundos é configurável; não representa latência medida.
+
+Há medição opcional do tempo até a resposta e até a lista de resultados, incluindo
+rede e navegação. Ela fica desativada por padrão e não coleta fala, transcrição
+ou identidade. Consulte [o guia de medição e validação](docs/AVALIACAO-VOZ.txt).
+
+```powershell
+npm.cmd run test:voice
+```
+
 ## Mapas no APK Android
 
 O `app.config.js` aceita `GOOGLE_MAPS_API_KEY` e a coloca em

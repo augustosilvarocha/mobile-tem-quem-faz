@@ -102,18 +102,19 @@ export default function ProviderDetails() {
   const [savingFavorite, setSavingFavorite] = useState(false);
   const [favoriteFeedback, setFavoriteFeedback] = useState<{ name: string; saved: boolean } | null>(null);
   const favoriteRequest = useRef(false);
-  const { handleVoiceSearch, isRecording, isTranscribing } = useVoiceSearch({
-    onError: (message) => Alert.alert("Busca por voz", message),
-    onTranscript: (text) =>
+  const { handleVoiceSearch, isRecording, isTranscribing, isPreparing, feedbackText } = useVoiceSearch({
+    onTranscript: (text, voiceSearchId) =>
       router.push({
         pathname: "/providers",
         params: {
           search: text,
+          voiceSearchId,
         },
       }),
   });
   const voiceNavigationLabel = isTranscribing
-    ? "Processando"
+    ? "Cancelar"
+    : isPreparing ? "Preparando"
     : isRecording
       ? "Finalizar"
       : "Falar serviço";
@@ -410,8 +411,10 @@ export default function ProviderDetails() {
         onPressVoice={handleVoiceSearch}
         onPressProfile={handleOpenOwnProfile}
         voiceActive={isRecording}
-        voiceDisabled={isTranscribing}
-        voiceIconName={isRecording ? "stop" : "mic"}
+        voiceDisabled={isPreparing}
+        voiceProcessing={isTranscribing}
+        voiceStatus={feedbackText}
+        voiceIconName={isTranscribing ? "close" : isRecording ? "stop" : "mic"}
         voiceLabel={voiceNavigationLabel}
       />
 
