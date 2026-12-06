@@ -119,7 +119,11 @@ export default function Home() {
     : isRecording
       ? `Finalizar gravação ${recordingDuration}`
       : "Falar o serviço que preciso";
-  const voiceHelperText = feedbackText;
+  const voiceHelperText = isTranscribing || isPreparing
+    ? feedbackText
+    : isRecording
+      ? "Fale agora e toque novamente para finalizar."
+      : 'Toque no microfone e diga, por exemplo: "Preciso de um eletricista".';
   const voiceNavigationLabel = isTranscribing
     ? "Cancelar"
     : isPreparing ? "Preparando"
