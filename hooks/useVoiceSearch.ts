@@ -73,7 +73,7 @@ export function useVoiceSearch(options: UseVoiceSearchOptions) {
   const feedbackText = isTranscribing
     ? `${processingSeconds >= 10 ? "Ainda processando" : "Processando áudio"} · ${processingSeconds}s. Toque em cancelar para interromper.`
     : isRecording ? "Gravando. A gravação termina automaticamente em até 2 minutos."
-    : phase === "preparing" ? "Preparando o microfone..." : "Áudio de até 2 minutos e 10 MiB. Você também pode digitar o serviço.";
+    : phase === "preparing" ? "Preparando o microfone..." : "";
 
   return {
     durationMillis: recorderState.durationMillis,
